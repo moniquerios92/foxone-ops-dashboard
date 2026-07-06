@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FoxOne Ops Command</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{
+    --void:#0A0D12;
+    --panel:#12161D;
+    --panel-raised:#171C25;
+    --line:#232935;
+    --text:#E9EDF3;
+    --muted:#8A93A6;
+    --green:#35D48C;
+    --amber:#F5B942;
+    --red:#FF5C5C;
+    --blue:#4FA3FF;
+    --mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap');
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--void);
+    color:var(--text);
+    font-family:var(--sans);
+    min-height:100vh;
+    padding:0 0 40px 0;
+  }
+
+  /* ---- top status bar ---- */
+  .statusbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 24px;
+    background:linear-gradient(180deg, #0D1016, #0A0D12);
+    border-bottom:1px solid var(--line);
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.08em;
+    color:var(--muted);
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  .statusbar .tag{
+    display:inline-flex; align-items:center; gap:6px;
+    padding:3px 9px; border:1px solid var(--line); border-radius:3px;
+    background:var(--panel);
+  }
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green); box-shadow:0 0 6px var(--green);}
+  .dot.amber{background:var(--amber); box-shadow:0 0 6px var(--amber);}
+  .statusbar-right{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+
+  /* ---- header ---- */
+  header{
+    padding:28px 24px 20px;
+    border-bottom:1px solid var(--line);
+    display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px;
+  }
+  h1{
+    font-family:var(--mono);
+    text-transform:uppercase;
+    letter-spacing:0.12em;
+    font-size:26px;
+    font-weight:700;
+  }
+  h1 span{color:var(--blue);}
+  header p{color:var(--muted); font-size:13px; margin-top:6px; max-width:520px;}
+  .synctime{font-family:var(--mono); font-size:11px; color:var(--muted); text-align:right;}
+  .synctime b{color:var(--text); display:block; font-size:13px; margin-bottom:2px;}
+
+  main{max-width:1280px; margin:0 auto; padding:24px;}
+
+  /* ---- KPI row ---- */
+  .kpis{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:22px;
+  }
+  @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr);}}
+  .kpi{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:16px 18px; position:relative; overflow:hidden;
+  }
+  .kpi::before{
+    content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--accent-color, var(--blue));
+  }
+  .kpi .label{font-family:var(--mono); font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:var(--muted);}
+  .kpi .value{font-family:var(--mono); font-size:32px; font-weight:700; margin-top:6px;}
+  .kpi .sub{font-size:11px; color:var(--muted); margin-top:4px;}
+
+  /* ---- panels grid ---- */
+  .grid{display:grid; grid-template-columns:1.5fr 1fr; gap:16px;}
+  @media(max-width:960px){.grid{grid-template-columns:1fr;}}
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:18px; margin-bottom:16px;
+  }
+  .panel h2{
+    font-family:var(--mono); font-size:12px; text-transform:uppercase; letter-spacing:0.1em;
+    color:var(--muted); margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;
+  }
+  .panel h2 .refresh{
+    font-family:var(--sans); font-size:11px; text-transform:none; letter-spacing:0;
+    background:var(--panel-raised); border:1px solid var(--line); color:var(--text);
+    padding:5px 10px; border-radius:4px; cursor:pointer;
+  }
+  .panel h2 .refresh:hover{border-color:var(--blue); color:var(--blue);}
+  .panel h2 .refresh:disabled{opacity:0.5; cursor:default;}
+
+  /* tally strip */
+  .tally-row{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;}
+  .tally{
+    width:64px; text-align:center; font-family:var(--mono); font-size:9px; color:var(--muted);
+  }
+  .tally .light{
+    width:16px; height:16px; border-radius:50%; margin:0 auto 6px;
+    background:var(--red); box-shadow:0 0 8px rgba(255,92,92,0.5);
+  }
+  .tally .light.amber{background:var(--amber); box-shadow:0 0 8px rgba(245,185,66,0.5);}
+  .tally .light.green{background:var(--green); box-shadow:0 0 8px rgba(53,212,140,0.5);}
+  .tally .light.live{animation:pulse 1.6s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;} 50%{opacity:0.45;}}
+  @media (prefers-reduced-motion:reduce){.tally .light.live{animation:none;}}
+
+  table{width:100%; border-collapse:collapse; font-size:12px;}
+  th{
+    text-align:left; font-family:var(--mono); font-size:10px; text-transform:uppercase;
+    color:var(--muted); letter-spacing:0.05em; padding:6px 8px; border-bottom:1px solid var(--line);
+  }
+  td{padding:7px 8px; border-bottom:1px solid var(--line); color:var(--text);}
+  tr:last-child td{border-bottom:none;}
+  .pill{
+    display:inline-block; padding:2px 7px; border-radius:3px; font-family:var(--mono); font-size:10px;
+  }
+  .pill.green{background:rgba(53,212,140,0.15); color:var(--green);}
+  .pill.amber{background:rgba(245,185,66,0.15); color:var(--amber);}
+  .pill.red{background:rgba(255,92,92,0.15); color:var(--red);}
+  .pill.blue{background:rgba(79,163,255,0.15); color:var(--blue);}
+
+  /* activity feed */
+  .feed{max-height:520px; overflow-y:auto; padding-right:4px;}
+  .feed-item{
+    display:flex; gap:10px; padding:10px 0; border-bottom:1px solid var(--line);
+  }
+  .feed-item:last-child{border-bottom:none;}
+  .feed-tag{
+    flex-shrink:0; width:52px; text-align:center; font-family:var(--mono); font-size:9px;
+    padding:3px 0; border-radius:3px; height:fit-content; text-transform:uppercase; letter-spacing:0.05em;
+  }
+  .feed-tag.sweep{background:rgba(79,163,255,0.15); color:var(--blue);}
+  .feed-tag.health{background:rgba(245,185,66,0.15); color:var(--amber);}
+  .feed-body{flex:1;}
+  .feed-body .meta{font-family:var(--mono); font-size:10px; color:var(--muted); margin-bottom:3px;}
+  .feed-body .meta a{color:var(--muted); text-decoration:none;}
+  .feed-body .meta a:hover{color:var(--blue);}
+  .feed-body .text{font-size:12.5px; line-height:1.45; color:var(--text);}
+  .feed-body .who{color:var(--blue); font-weight:600;}
+
+  .footnote{font-size:11px; color:var(--muted); line-height:1.6; margin-top:4px;}
+  .footnote code{font-family:var(--mono); background:var(--panel-raised); padding:1px 5px; border-radius:3px;}
+
+  .chart-wrap{height:220px;}
+
+  #liveClock{color:var(--text);}
+</style>
+</head>
+<body>
+
+<div class="statusbar">
+  <div class="statusbar-right">
+    <span class="tag"><span class="dot"></span> GOOGLE SHEET · VOD DELIVERY TRACKER</span>
+    <span class="tag"><span class="dot"></span> SLACK · #FOXONE-OPS-CENTER</span>
+  </div>
+  <div class="statusbar-right">
+    <span id="liveClock">--:--:--</span>
+  </div>
+</div>
+
+<header>
+  <div>
+    <h1>FoxOne <span>Ops</span> Command</h1>
+    <p>Live production &amp; ops-request tracker — pulls VOD delivery status from the daily Google Sheet and sweep/health-check activity from Slack.</p>
+  </div>
+  <div class="synctime">
+    <b id="lastSyncLabel">Snapshot: Jul 6, 2026</b>
+    data window: Jun 11, 2026 → ongoing
+  </div>
+</header>
+
+<main>
+
+  <div class="kpis">
+    <div class="kpi" style="--accent-color:var(--blue)">
+      <div class="label">Sweep Requests</div>
+      <div class="value" id="kpiSweep">36</div>
+      <div class="sub">since Jun 11, 2026</div>
+    </div>
+    <div class="kpi" style="--accent-color:var(--amber)">
+      <div class="label">Health Check Requests</div>
+      <div class="value" id="kpiHealth">11</div>
+      <div class="sub">since Jun 11, 2026</div>
+    </div>
+    <div class="kpi" style="--accent-color:var(--green)">
+      <div class="label">VOD Items Tracked</div>
+      <div class="value" id="kpiItems">102</div>
+      <div class="sub">across 12 logged production days</div>
+    </div>
+    <div class="kpi" style="--accent-color:var(--red)">
+      <div class="label">Flagged Issues</div>
+      <div class="value" id="kpiIssues">3</div>
+      <div class="sub">rows with notes/issues logged</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="panel">
+        <h2>Ops Requests · Daily Trend (Jun 11 – Jul 6)</h2>
+        <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <h2>Production Day Status</h2>
+        <div class="tally-row" id="tallyRow"></div>
+        <table>
+          <thead><tr><th>Day</th><th>Live</th><th>Daily VOD</th><th>Work Ahead</th><th>Published</th><th>Pending</th><th>Issues</th></tr></thead>
+          <tbody id="sheetTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Recent Ops Activity</h2>
+      <div class="feed" id="feedList"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="footnote">
+      <b style="color:var(--text)">About this snapshot —</b>
+      Built from a live pull of the Google Sheet <code>VOD Delivery Tracker -July</code> (all date-named tabs) and a Slack search across <code>#foxone-ops-center</code> for "sweep request" / "health request" messages from Jun 11, 2026 onward. This is a point-in-time export for sharing — for a version with live refresh buttons connected to Google Drive and Slack, view it in Claude.
+    </div>
+  </div>
+
+</main>
+
+<script>
+/* ---------- baked-in snapshot data (generated Jul 6, 2026) ---------- */
+const SHEET_ID = "1gBT8mH3TPBU79Ti_FSKM8F4WmmqRc0Qstwooq9XUdH8";
+const SLACK_CHANNEL = "#foxone-ops-center";
+const SLACK_CHANNEL_ID = "C090YEPAY69";
+
+const sheetDays = [
+  {label:"Mon 6/22", live:0, daily:13, work:3, published:0, pending:13, issues:0},
+  {label:"Tue 6/23", live:0, daily:1,  work:3, published:0, pending:1,  issues:0},
+  {label:"Wed 6/24", live:0, daily:3,  work:3, published:0, pending:3,  issues:0},
+  {label:"Thu 6/25", live:7, daily:0,  work:0, published:0, pending:5,  issues:0},
+  {label:"Fri 6/26", live:5, daily:0,  work:0, published:0, pending:5,  issues:0},
+  {label:"Mon 6/29", live:6, daily:0,  work:6, published:0, pending:5,  issues:0},
+  {label:"Tue 6/30", live:11,daily:3,  work:4, published:0, pending:11, issues:1},
+  {label:"Wed 7/1",  live:8, daily:3,  work:0, published:6, pending:2,  issues:0},
+  {label:"Thu 7/2",  live:7, daily:2,  work:0, published:1, pending:8,  issues:1},
+  {label:"Fri 7/3",  live:3, daily:0,  work:1, published:0, pending:2,  issues:1},
+  {label:"Sat 7/4",  live:3, daily:0,  work:0, published:0, pending:1,  issues:0},
+  {label:"Mon 7/6",  live:6, daily:0,  work:1, published:3, pending:1,  issues:0, isToday:true}
+];
+
+const trendLabels = ["6/11","6/12","6/13","6/14","6/15","6/16","6/17","6/18","6/19","6/20","6/21","6/22","6/23","6/24","6/25","6/26","6/27","6/28","6/29","6/30","7/1","7/2","7/3","7/4","7/5","7/6"];
+const sweepSeries  = [0,1,3,2,1,3,5,3,4,0,0,1,3,0,2,2,2,1,0,0,0,0,0,2,1,0];
+const healthSeries = [0,0,0,2,0,1,3,0,2,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0];
+
+const feedItems = [
+  {type:"sweep", who:"Anna-Karina Di Guida", time:"Jul 5, 1:07 PM", text:"Flagged a scheduling clash — asked teams not to run simultaneous sweeps ahead of an incoming request from Kirby Hart.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1783282079883909"},
+  {type:"sweep", who:"Raviteja Mupprisetty", time:"Jul 4, 11:08 AM", text:"Requested a sweep across all clients covering sign-up/in, playback, and FOX.com access.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1783188526949799"},
+  {type:"sweep", who:"Raviteja Mupprisetty", time:"Jul 4, 10:00 AM", text:"Requested a sweep across all clients covering sign-up/in, playback, and FOX.com access.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1783184407199649"},
+  {type:"sweep", who:"Marlo Yonocruz", time:"Jun 28, 2:03 PM", text:"Web team deploying to fox.com ~3pm PT — requested a general sweep once complete.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782680607338859"},
+  {type:"sweep", who:"Anna-Karina Di Guida", time:"Jun 27, 4:42 PM", text:"Apologized for submitting two overlapping sweep requests back to back.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782603775154699"},
+  {type:"sweep", who:"Raviteja Mupprisetty", time:"Jun 26, 9:08 PM", text:"Requested a sweep across all clients for sign-up/in, playback and FOX.com access.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782533296711869"},
+  {type:"sweep", who:"Timothy Rice", time:"Jun 26, 1:19 PM", text:"Confirmed an issue was routed back to East and requested a follow-up sweep.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782505144532899"},
+  {type:"sweep", who:"Jacqueline Richard", time:"Jun 25, 2:21 AM", text:"Requested a sweep across all platforms for IAM banner CTA behavior during USA vs Türkiye.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782379300955679"},
+  {type:"sweep", who:"Pat Caputo", time:"Jun 24, 5:25 PM", text:"Requested a tvOS canvas sweep after reports that standings were slow to update.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782347144670959"},
+  {type:"health", who:"Sean McCavana", time:"Jun 23, 12:27 PM", text:"Kicked off feature health checks ahead of England vs Ghana (1pm PT kickoff).", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782242858688749"},
+  {type:"health", who:"Sean McCavana", time:"Jun 23, 9:03 AM", text:"Kicked off feature health checks ahead of Portugal vs Uzbekistan (10am PT kickoff).", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782230610275149"},
+  {type:"sweep", who:"Abdullah Riaz Kalan Mohamed", time:"Jun 22, 10:23 PM", text:"Flagged upcoming ICE service deployments to prod, sweep to follow once complete.", link:"https://fox.enterprise.slack.com/archives/C090YEPAY69/p1782192200907279"}
+];
+
+/* ---------- render KPIs ---------- */
+function statusOf(day){
+  const total = day.live + day.daily + day.work;
+  if(total === 0) return "amber";
+  const rate = day.published / total;
+  if(day.issues > 0) return "red";
+  if(rate >= 0.5) return "green";
+  return "amber";
+}
+
+function renderSheet(){
+  const tally = document.getElementById('tallyRow');
+  const tbody = document.getElementById('sheetTableBody');
+  tally.innerHTML=''; tbody.innerHTML='';
+  let totalItems=0, totalPub=0, totalIssues=0;
+
+  sheetDays.forEach(d=>{
+    const total = d.live+d.daily+d.work;
+    totalItems += total; totalPub += d.published; totalIssues += d.issues;
+    const st = statusOf(d);
+
+    const t = document.createElement('div');
+    t.className='tally';
+    t.innerHTML = `<div class="light ${st}${d.isToday?' live':''}"></div>${d.label}`;
+    tally.appendChild(t);
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${d.label}${d.isToday?' <span class="pill blue">TODAY</span>':''}</td>
+      <td>${d.live}</td><td>${d.daily}</td><td>${d.work}</td>
+      <td><span class="pill green">${d.published}</span></td>
+      <td><span class="pill amber">${d.pending}</span></td>
+      <td>${d.issues>0?`<span class="pill red">${d.issues}</span>`:'—'}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('kpiItems').textContent = totalItems;
+  document.getElementById('kpiIssues').textContent = totalIssues;
+}
+
+function renderFeed(){
+  const list = document.getElementById('feedList');
+  list.innerHTML='';
+  feedItems.forEach(item=>{
+    const el = document.createElement('div');
+    el.className='feed-item';
+    el.innerHTML = `<div class="feed-tag ${item.type}">${item.type}</div>
+      <div class="feed-body">
+        <div class="meta"><span class="who">${item.who}</span> · ${item.time} · <a href="${item.link}" target="_blank">open in Slack →</a></div>
+        <div class="text">${item.text}</div>
+      </div>`;
+    list.appendChild(el);
+  });
+}
+
+function renderKpiCounts(){
+  document.getElementById('kpiSweep').textContent = sweepSeries.reduce((a,b)=>a+b,0);
+  document.getElementById('kpiHealth').textContent = healthSeries.reduce((a,b)=>a+b,0);
+}
+
+let chart;
+function renderChart(){
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  if(chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type:'bar',
+    data:{
+      labels:trendLabels,
+      datasets:[
+        {label:'Sweep requests', data:sweepSeries, backgroundColor:'#4FA3FF', borderRadius:2, maxBarThickness:14},
+        {label:'Health checks', data:healthSeries, backgroundColor:'#F5B942', borderRadius:2, maxBarThickness:14}
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      scales:{
+        x:{ticks:{color:'#8A93A6', font:{family:'IBM Plex Mono', size:9}}, grid:{color:'#232935'}},
+        y:{ticks:{color:'#8A93A6', font:{family:'IBM Plex Mono', size:9}, precision:0}, grid:{color:'#232935'}, beginAtZero:true}
+      },
+      plugins:{legend:{labels:{color:'#8A93A6', font:{family:'Inter', size:11}}}}
+    }
+  });
+}
+
+function tickClock(){
+  document.getElementById('liveClock').textContent = new Date().toLocaleTimeString('en-US', {hour12:false, timeZoneName:'short'});
+}
+setInterval(tickClock, 1000); tickClock();
+
+renderSheet(); renderFeed(); renderKpiCounts(); renderChart();
+
+
+</script>
+
+</body>
+</html>
