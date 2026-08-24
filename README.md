@@ -32,7 +32,18 @@ Status values are carried through from the sheet: `Signed-Off-Updated Skills`, `
 | `data/operators.json` | Parsed data: one record per person plus skill, shift, and position indexes. |
 | `scripts/build_data.py` | Parser. Reads the export, writes the JSON, and injects it into the template. |
 | `scripts/portal_template.html` | The portal's markup, styles, and script, with a `/*__DATA__*/` slot for the JSON. |
+| `apps-script/` | Same portal as a Google Apps Script web app that reads the sheet live — no export step. See `apps-script/README.md`. |
 | `index.html.html` | Pre-existing FoxOne Ops Command dashboard, untouched. |
+
+## Two ways to run it
+
+**Static** (`index.html`) — a snapshot, rebuilt with the steps below. Host it anywhere, or
+just open the file.
+
+**Live** (`apps-script/`) — the same portal served by Apps Script from inside the workbook,
+so it always reflects the current sheet and sits behind Google sign-in. Deployment steps are
+in `apps-script/README.md`. `Code.gs` is a port of `scripts/build_data.py`; `node
+apps-script/parser-test.js` checks the two still produce identical output.
 
 ## Refreshing after the sheet changes
 

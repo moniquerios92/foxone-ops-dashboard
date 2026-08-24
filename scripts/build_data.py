@@ -21,6 +21,7 @@ EXPORT = ROOT / "data" / "sheet-export.md"
 OUT_JSON = ROOT / "data" / "operators.json"
 TEMPLATE = ROOT / "scripts" / "portal_template.html"
 OUT_HTML = ROOT / "index.html"
+OUT_GS_HTML = ROOT / "apps-script" / "Index.html"
 
 SHEET_URL = (
     "https://docs.google.com/spreadsheets/d/"
@@ -420,8 +421,11 @@ def main():
 
     OUT_JSON.write_text(json.dumps(data, indent=1))
     payload = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
-    html = TEMPLATE.read_text().replace("/*__DATA__*/null", payload)
-    OUT_HTML.write_text(html)
+    template = TEMPLATE.read_text()
+    OUT_HTML.write_text(template.replace("/*__DATA__*/null", payload))
+    # The Apps Script web app injects the data itself, so it ships the template as-is.
+    if OUT_GS_HTML.parent.exists():
+        OUT_GS_HTML.write_text(template)
 
     print(f"people: {len(people)}  operators: {sum(1 for p in people if p['role'] == 'Operator')}"
           f"  supervisors: {sum(1 for p in people if p['role'] == 'Supervisor')}")
